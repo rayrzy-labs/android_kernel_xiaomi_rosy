@@ -1222,7 +1222,7 @@ static int get_prop_batt_voltage_max_design(struct smbchg_chip *chip)
 }
 
 #if defined(CONFIG_D1_ROSY)
-#define DEFAULT_BATT_CAPACITY_MAX_DESIGN	3300
+#define DEFAULT_BATT_CAPACITY_MAX_DESIGN	3300000
 #else
 #define DEFAULT_BATT_CAPACITY_MAX_DESIGN	4100000
 #endif
