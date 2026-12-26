@@ -103,6 +103,23 @@ char *strcpy(char *dest, const char *src)
 EXPORT_SYMBOL(strcpy);
 #endif
 
+/**
+ * stpcpy - copy a string and return a pointer to the end of the result
+ * @dest: Where to copy the string to
+ * @src: Where to copy the string from
+ *
+ * Clang may emit calls to this function when optimizing sprintf() and
+ * similar. Kernel code should use strscpy() or strlcpy() instead.
+ */
+char *stpcpy(char *__restrict__ dest, const char *__restrict__ src);
+char *stpcpy(char *__restrict__ dest, const char *__restrict__ src)
+{
+	while ((*dest++ = *src++) != '\0')
+		/* nothing */;
+	return --dest;
+}
+EXPORT_SYMBOL(stpcpy);
+
 #ifndef __HAVE_ARCH_STRNCPY
 /**
  * strncpy - Copy a length-limited, C-string
