@@ -415,6 +415,16 @@ KBUILD_AFLAGS_MODULE  := -DMODULE
 KBUILD_CFLAGS_MODULE  := -DMODULE
 KBUILD_LDFLAGS_MODULE := -T $(srctree)/scripts/module-common.lds
 
+# Cross compiling with Clang: CC=clang CLANG_TRIPLE=aarch64-linux-gnu-
+# Binutils are taken from CROSS_COMPILE.
+ifneq ($(CLANG_TRIPLE),)
+CLANG_FLAGS	:= --target=$(CLANG_TRIPLE:%-=%) -no-integrated-as \
+		   --prefix=$(patsubst %gcc,%,$(shell which $(CROSS_COMPILE)gcc))
+KBUILD_CPPFLAGS	+= $(CLANG_FLAGS)
+KBUILD_CFLAGS	+= $(CLANG_FLAGS)
+KBUILD_AFLAGS	+= $(CLANG_FLAGS)
+endif
+
 # Read KERNELRELEASE from include/config/kernel.release (if it exists)
 KERNELRELEASE = $(shell cat include/config/kernel.release 2> /dev/null)
 KERNELVERSION = $(VERSION)$(if $(PATCHLEVEL),.$(PATCHLEVEL)$(if $(SUBLEVEL),.$(SUBLEVEL)))$(EXTRAVERSION)
