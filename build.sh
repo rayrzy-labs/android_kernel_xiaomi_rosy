@@ -1,65 +1,114 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
-# Copyright (C) 2020-2021 Adithya R.
-
+# Build the kernel for rosy (Redmi 5). Usage: ./build.sh [-c|--clean]
 SECONDS=0
-ZIPNAME="Bonz-rosy-$(date '+%Y%m%d-%H%M').zip"
-GCC64_DIR="$HOME/tc/gcc-aarch64"
-GCC32_DIR="$HOME/tc/gcc-arm"
-AK3_DIR="$HOME/android/AnyKernel3"
+cd "$(dirname "$(readlink -f "$0")")" || exit 1
+export TZ=Asia/Jakarta
+BUILD_DATE="$(date +"%Y%m%d-%H%M")"
+ZIPNAME="Bonz-rosy-${BUILD_DATE}.zip"
+LOG_FILE="log-${BUILD_DATE}.txt"
+TC_DIR="$(pwd)/../tc/"
+# AOSP Clang 12
+CLANG_REV="${CLANG_REV:-clang-r416183b}"
+CLANG_BRANCH="${CLANG_BRANCH:-android12-release}"
+CLANG_URL="${CLANG_URL:-https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/${CLANG_BRANCH}/${CLANG_REV}.tar.gz}"
+CLANG_DIR="${TC_DIR}${CLANG_REV}"
+GCC_64_DIR="${TC_DIR}aarch64-linux-android-4.9"
+GCC_32_DIR="${TC_DIR}arm-linux-androideabi-4.9"
+AK3_REPO="${AK3_REPO:-https://github.com/rayrzy/Anykernel3}"
+AK3_BRANCH="${AK3_BRANCH:-master}"
 DEFCONFIG="rosy-perf_defconfig"
+IMAGE="out/arch/arm64/boot/Image.gz-dtb"
 
-export PATH="${GCC64_DIR}/bin:${GCC32_DIR}/bin:/usr/bin:${PATH}"
+# ===== TELEGRAM (optional: export TG_BOT_TOKEN and TG_CHAT_ID) =====
+BOT_TOKEN="${TG_BOT_TOKEN:-}"
+CHAT_ID="${TG_CHAT_ID:-}"
+API_URL="https://api.telegram.org/bot${BOT_TOKEN}"
 
-if ! [ -d "$GCC64_DIR" ]; then
-echo "aarch64-linux-android-4.9 not found! Cloning to $GCC64_DIR..."
-if ! git clone -q https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 -b lineage-19.1 --depth=1 $GCC64_DIR; then
-echo "Cloning failed! Aborting..."
-exit 1
-fi
+tg_msg() {
+    [ -n "$BOT_TOKEN" ] && [ -n "$CHAT_ID" ] || return 0
+    curl -fsS -X POST "${API_URL}/sendMessage" \
+        -d chat_id="${CHAT_ID}" -d text="$1" -d parse_mode=HTML > /dev/null
+}
+
+tg_file() {
+    [ -n "$BOT_TOKEN" ] && [ -n "$CHAT_ID" ] || return 0
+    curl -fsS -X POST "${API_URL}/sendDocument" \
+        -F chat_id="${CHAT_ID}" -F document=@"$1" -F caption="$2" > /dev/null
+}
+
+die() {
+    echo "$1" >&2
+    tg_msg "❌ <b>$1</b>"
+    exit 1
+}
+
+# ===== ENV =====
+export PATH="$CLANG_DIR/bin:$GCC_64_DIR/bin:$GCC_32_DIR/bin:$PATH"
+export KBUILD_BUILD_VERSION="1"
+export KBUILD_BUILD_USER="rzy"
+export KBUILD_BUILD_HOST="capyz"
+
+grep -q CLANG_TRIPLE Makefile || die "Makefile has no CLANG_TRIPLE support"
+
+tg_msg "🚀 <b>Kernel Build Started</b>
+Device: <b>Redmi 5 (rosy)</b>
+Time: <code>$(date)</code>"
+
+# ===== TOOLCHAIN =====
+if ! [ -x "${CLANG_DIR}/bin/clang" ]; then
+    echo "Downloading ${CLANG_REV}..."
+    rm -rf "${CLANG_DIR}"
+    mkdir -p "${CLANG_DIR}"
+    CLANG_TGZ="$(mktemp)"
+    curl -fL --retry 3 -o "${CLANG_TGZ}" "${CLANG_URL}" \
+        && tar -xzf "${CLANG_TGZ}" -C "${CLANG_DIR}" \
+        && [ -x "${CLANG_DIR}/bin/clang" ] \
+        || { rm -rf "${CLANG_DIR}" "${CLANG_TGZ}"; die "Failed to download Clang"; }
+    rm -f "${CLANG_TGZ}"
 fi
 
-if ! [ -d "$GCC32_DIR" ]; then
-echo "arm-linux-androideabi-4.9 not found! Cloning to $GCC32_DIR..."
-if ! git clone -q https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9 -b lineage-19.1 --depth=1 $GCC32_DIR; then
-echo "Cloning failed! Aborting..."
-exit 1
-fi
-fi
+clone_gcc() {
+    [ -d "$2" ] && return 0
+    git clone --depth=1 -b lineage-19.1 \
+        "https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_$1.git" "$2" \
+        || { rm -rf "$2"; die "Failed to clone GCC $1"; }
+}
+clone_gcc aarch64_aarch64-linux-android-4.9 "$GCC_64_DIR"
+clone_gcc arm_arm-linux-androideabi-4.9 "$GCC_32_DIR"
 
-if [[ $1 = "-c" || $1 = "--clean" ]]; then
-rm -rf out
-fi
-
+# ===== BUILD =====
+[[ "$1" == "-c" || "$1" == "--clean" ]] && rm -rf out
 mkdir -p out
 
-echo -e "\nStarting compilation...\n"
-export KBUILD_BUILD_USER="rzy"
-export KBUILD_BUILD_HOST="Turu"
-export TZ=Asia/Jakarta
-make O=out ARCH=arm64 $DEFCONFIG
-make -j$(nproc --all) O=out CROSS_COMPILE=aarch64-linux-android- CROSS_COMPILE_ARM32=arm-linux-androideabi-
+MAKE_ARGS=(
+    O=out ARCH=arm64 CC=clang
+    CROSS_COMPILE=aarch64-linux-android-
+    CROSS_COMPILE_ARM32=arm-linux-androideabi-
+    CLANG_TRIPLE=aarch64-linux-gnu-
+)
 
-if [ -f "out/arch/arm64/boot/Image.gz-dtb" ]; then
-echo -e "\nKernel compiled succesfully! Zipping up...\n"
-if [ -d "$AK3_DIR" ]; then
-cp -r $AK3_DIR AnyKernel3
-elif ! git clone -q https://github.com/rayrzy/AnyKernel3 -b master; then
-echo -e "\nAnyKernel3 repo not found locally and cloning failed! Aborting..."
-exit 1
+make "${MAKE_ARGS[@]}" "$DEFCONFIG" || die "Defconfig failed"
+
+rm -f "$IMAGE"
+make -j"$(nproc --all)" "${MAKE_ARGS[@]}" Image.gz-dtb 2>&1 | tee "$LOG_FILE"
+BUILD_RC=${PIPESTATUS[0]}
+
+if [ "$BUILD_RC" -ne 0 ] || [ ! -f "$IMAGE" ]; then
+    tg_file "$LOG_FILE" "❌ Build Failed - ${BUILD_DATE} WIB (exit ${BUILD_RC})"
+    die "Build failed, check $LOG_FILE"
 fi
-cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3
-rm -f *zip
-cd AnyKernel3
-git checkout master &> /dev/null
-zip -r9 "../$ZIPNAME" * -x '*.git*' README.md *placeholder
-cd ..
-rm -rf AnyKernel3
-rm -rf out/arch/arm64/boot
-echo -e "\nCompleted in $((SECONDS / 60)) minute(s) and $((SECONDS % 60)) second(s) !"
-echo "Zip: $ZIPNAME"
-curl -T $ZIPNAME oshi.at; echo
-else
-echo -e "\nCompilation failed!"
-exit 1
-fi
+
+# ===== ZIP =====
+AK3_DIR="$(mktemp -d)"
+trap 'rm -rf "$AK3_DIR"' EXIT
+git clone -q --depth=1 -b "$AK3_BRANCH" "$AK3_REPO" "$AK3_DIR" || die "Failed to clone AnyKernel3"
+
+cp "$IMAGE" "$AK3_DIR/"
+OUT_ZIP="$(pwd)/$ZIPNAME"
+(cd "$AK3_DIR" && zip -r9 "$OUT_ZIP" * -x '*.git*' README.md '*placeholder') || die "Zipping failed"
+
+echo "Completed in $((SECONDS / 60))m $((SECONDS % 60))s: $ZIPNAME"
+tg_file "$ZIPNAME" "📦 Kernel Build Finished ⏱ $((SECONDS / 60))m $((SECONDS % 60))s"
+tg_file "$LOG_FILE" "✅ Build Success - ${BUILD_DATE} WIB"
+tg_msg "🎉 <b>Done!</b>"
