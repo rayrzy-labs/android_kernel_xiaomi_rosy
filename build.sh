@@ -2,6 +2,10 @@
 #
 # Build the kernel for rosy (Redmi 5). Usage: ./build.sh [-c|--clean]
 SECONDS=0
+if [ "$#" -gt 1 ] || [[ ! "${1:-}" =~ ^(|-c|--clean)$ ]]; then
+    echo "Usage: $0 [-c|--clean]" >&2
+    exit 1
+fi
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 export TZ=Asia/Jakarta
 BUILD_DATE="$(date +"%Y%m%d-%H%M")"
@@ -28,7 +32,8 @@ API_URL="https://api.telegram.org/bot${BOT_TOKEN}"
 tg_msg() {
     [ -n "$BOT_TOKEN" ] && [ -n "$CHAT_ID" ] || return 0
     curl -fsS -X POST "${API_URL}/sendMessage" \
-        -d chat_id="${CHAT_ID}" -d text="$1" -d parse_mode=HTML > /dev/null
+        -d chat_id="${CHAT_ID}" -d parse_mode=HTML \
+        --data-urlencode text="$1" > /dev/null
 }
 
 tg_file() {
@@ -42,6 +47,10 @@ die() {
     tg_msg "❌ <b>$1</b>"
     exit 1
 }
+
+for cmd in curl git make tar zip; do
+    command -v "$cmd" > /dev/null || die "Missing dependency: $cmd"
+done
 
 # ===== ENV =====
 export PATH="$CLANG_DIR/bin:$GCC_64_DIR/bin:$GCC_32_DIR/bin:$PATH"
@@ -69,13 +78,14 @@ if ! [ -x "${CLANG_DIR}/bin/clang" ]; then
 fi
 
 clone_gcc() {
-    [ -d "$2" ] && return 0
+    [ -x "$2/bin/$3" ] && return 0
+    rm -rf "$2"
     git clone --depth=1 -b lineage-19.1 \
         "https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_$1.git" "$2" \
         || { rm -rf "$2"; die "Failed to clone GCC $1"; }
 }
-clone_gcc aarch64_aarch64-linux-android-4.9 "$GCC_64_DIR"
-clone_gcc arm_arm-linux-androideabi-4.9 "$GCC_32_DIR"
+clone_gcc aarch64_aarch64-linux-android-4.9 "$GCC_64_DIR" aarch64-linux-android-ld
+clone_gcc arm_arm-linux-androideabi-4.9 "$GCC_32_DIR" arm-linux-androideabi-ld
 
 # ===== BUILD =====
 [[ "$1" == "-c" || "$1" == "--clean" ]] && rm -rf out
@@ -88,10 +98,14 @@ MAKE_ARGS=(
     CLANG_TRIPLE=aarch64-linux-gnu-
 )
 
-make "${MAKE_ARGS[@]}" "$DEFCONFIG" || die "Defconfig failed"
+make "${MAKE_ARGS[@]}" "$DEFCONFIG" 2>&1 | tee "$LOG_FILE"
+if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+    tg_file "$LOG_FILE" "❌ Defconfig Failed - ${BUILD_DATE} WIB"
+    die "Defconfig failed, check $LOG_FILE"
+fi
 
 rm -f "$IMAGE"
-make -j"$(nproc --all)" "${MAKE_ARGS[@]}" Image.gz-dtb 2>&1 | tee "$LOG_FILE"
+make -j"$(nproc --all)" "${MAKE_ARGS[@]}" Image.gz-dtb 2>&1 | tee -a "$LOG_FILE"
 BUILD_RC=${PIPESTATUS[0]}
 
 if [ "$BUILD_RC" -ne 0 ] || [ ! -f "$IMAGE" ]; then
@@ -112,3 +126,4 @@ echo "Completed in $((SECONDS / 60))m $((SECONDS % 60))s: $ZIPNAME"
 tg_file "$ZIPNAME" "📦 Kernel Build Finished ⏱ $((SECONDS / 60))m $((SECONDS % 60))s"
 tg_file "$LOG_FILE" "✅ Build Success - ${BUILD_DATE} WIB"
 tg_msg "🎉 <b>Done!</b>"
+exit 0
