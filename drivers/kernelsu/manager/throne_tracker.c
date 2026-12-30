@@ -15,6 +15,12 @@
 #include "manager/manager_identity.h"
 #include "manager/throne_tracker.h"
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 8, 0)
+#define ksu_full_name_hash(name, len) full_name_hash(name, len)
+#else
+#define ksu_full_name_hash(name, len) full_name_hash(NULL, name, len)
+#endif
+
 uid_t ksu_manager_appid = KSU_INVALID_APPID;
 
 #define SYSTEM_PACKAGES_LIST_PATH "/data/system/packages.list"
@@ -130,7 +136,7 @@ FILLDIR_RETURN_TYPE my_actor(struct dir_context *ctx, const char *name,
 	} else {
 		if ((namelen == 8) && (strncmp(name, "base.apk", namelen) == 0)) {
 			struct apk_path_hash *pos, *n;
-			unsigned int hash = full_name_hash(NULL, dirpath, strlen(dirpath));
+			unsigned int hash = ksu_full_name_hash(dirpath, strlen(dirpath));
 			list_for_each_entry (pos, &apk_path_hash_list, list) {
 				if (hash == pos->hash) {
 					pos->exists = true;
@@ -189,7 +195,7 @@ void search_manager(const char *path, int depth, struct list_head *uid_data)
 		struct data_path *pos, *n;
 
 		list_for_each_entry_safe (pos, n, &data_path_list, list) {
-			struct my_dir_context ctx = { .ctx.actor = my_actor,
+			struct my_dir_context ctx = { .ctx.actor = (filldir_t)my_actor,
 										.data_path_list = &data_path_list,
 										.parent_dir = pos->dirpath,
 										.private_data = uid_data,

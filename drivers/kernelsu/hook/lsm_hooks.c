@@ -1,4 +1,14 @@
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 2, 0)
 #include <linux/lsm_hooks.h>
+#else
+#include <linux/fs.h>
+#include <linux/key.h>
+#include <linux/sched.h>
+#include <linux/dcache.h>
+#include <linux/string.h>
+#include <linux/cred.h>
+#endif
 #include <linux/uidgid.h>
 #include <linux/version.h>
 #include <linux/binfmts.h>
@@ -17,7 +27,13 @@
 	defined(CONFIG_IS_HW_HISI) || defined(CONFIG_KSU_ALLOWLIST_WORKAROUND)
 struct key *init_session_keyring = NULL;
 
-static int ksu_key_permission(key_ref_t key_ref, const struct cred *cred,
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 2, 0)
+int ksu_key_permission(key_ref_t key_ref, const struct cred *cred,
+		       unsigned perm);
+#else
+static
+#endif
+int ksu_key_permission(key_ref_t key_ref, const struct cred *cred,
 			      unsigned perm)
 {
 	if (init_session_keyring != NULL) {
@@ -39,6 +55,11 @@ static int ksu_inode_rename(struct mnt_idmap *idmap, struct inode *old_dir, stru
 #elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
 static int ksu_inode_rename(struct user_namespace *mnt_userns, struct inode *old_dir, struct dentry *old_dentry,
 			    struct inode *new_dir, struct dentry *new_dentry)
+#elif LINUX_VERSION_CODE < KERNEL_VERSION(4, 2, 0)
+int ksu_inode_rename(struct inode *old_dir, struct dentry *old_dentry,
+		     struct inode *new_dir, struct dentry *new_dentry);
+int ksu_inode_rename(struct inode *old_dir, struct dentry *old_dentry,
+		     struct inode *new_dir, struct dentry *new_dentry)
 #else
 static int ksu_inode_rename(struct inode *old_dir, struct dentry *old_dentry,
 			    struct inode *new_dir, struct dentry *new_dentry)
@@ -99,6 +120,7 @@ static int ksu_inode_rename(struct inode *old_dir, struct dentry *old_dentry,
 	return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 2, 0)
 static int ksu_task_fix_setuid(struct cred *new, const struct cred *old,
 			       int flags)
 {
@@ -142,9 +164,13 @@ static const struct lsm_id ksu_lsmid = {
 };
 #endif
 
+#endif
+
 void __init ksu_lsm_hook_init(void)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 8, 0)
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 2, 0)
+	// hooks are called directly from security/security.c
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(6, 8, 0)
 	security_add_hooks(ksu_hooks, ARRAY_SIZE(ksu_hooks), &ksu_lsmid);
 #elif LINUX_VERSION_CODE >= KERNEL_VERSION(4, 11, 0)
 	security_add_hooks(ksu_hooks, ARRAY_SIZE(ksu_hooks), "ksu");

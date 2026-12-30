@@ -1,3 +1,4 @@
+#include <linux/version.h>
 #include <linux/err.h>
 #include <linux/fs.h>
 #include <linux/namei.h>
@@ -34,7 +35,9 @@ void on_post_fs_data(void)
 	ksu_selinux_hide_handle_post_fs_data();
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 2, 0)
 extern void ext4_unregister_sysfs(struct super_block *sb);
+#endif
 
 int nuke_ext4_sysfs(const char *mnt)
 {
@@ -53,9 +56,16 @@ int nuke_ext4_sysfs(const char *mnt)
 		return -EINVAL;
 	}
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 2, 0)
+	// ext4 here cannot drop its sysfs entries while staying mounted
+	pr_info("nuke ext4 sysfs is not supported on this kernel\n");
+	path_put(&path);
+	return -EOPNOTSUPP;
+#else
 	ext4_unregister_sysfs(sb);
 	path_put(&path);
 	return 0;
+#endif
 }
 
 void on_module_mounted(void)

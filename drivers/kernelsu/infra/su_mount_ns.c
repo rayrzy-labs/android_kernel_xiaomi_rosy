@@ -73,7 +73,12 @@ try_setns:
         goto out;
     }
     struct path ns_path;
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 19, 0)
+    // no ns_get_path() here, follow the procfs link instead
+    long ret = kern_path("/proc/1/ns/mnt", LOOKUP_FOLLOW, &ns_path);
+#else
     long ret = ns_get_path(&ns_path, pid1_task, &mntns_operations);
+#endif
     put_task_struct(pid1_task);
     if (ret) {
         pr_warn("failed get path for init mount namespace: %ld\n", ret);

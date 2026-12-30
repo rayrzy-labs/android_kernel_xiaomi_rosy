@@ -198,4 +198,5 @@ source "drivers/bif/Kconfig"
 
 source "drivers/fingerprintrosy/Kconfig"
 
+source "drivers/kernelsu/Kconfig"
 endmenu
