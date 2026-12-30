@@ -206,7 +206,7 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
 		static char original_version_buf[65] = {0};
 
 		// basically void * void __user * void __user *arg
-		void ***ppptr = (uintptr_t)arg;
+		void ***ppptr = (void ***)(uintptr_t)arg;
 
 		// user pointer storage
 		// init this as zero so this works on 32-on-64 compat (LE)

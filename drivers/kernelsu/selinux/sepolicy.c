@@ -170,7 +170,7 @@ static bool remove_avtab_node(struct policydb *db, struct avtab_node *node)
 
     for (i = 0; i < db->te_avtab.nslot; i++) {
         prev = NULL;
-#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 1, 0)
+#ifdef KSU_AVTAB_FLEX_ARRAY
         for (n = flex_array_get_ptr(db->te_avtab.htable, i); n;
              prev = n, n = n->next) {
 #else
@@ -182,7 +182,7 @@ static bool remove_avtab_node(struct policydb *db, struct avtab_node *node)
             if (prev)
                 prev->next = n->next;
             else {
-#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 1, 0)
+#ifdef KSU_AVTAB_FLEX_ARRAY
                 flex_array_put_ptr(db->te_avtab.htable, i, n->next,
                                    GFP_KERNEL);
 #else
@@ -197,7 +197,7 @@ static bool remove_avtab_node(struct policydb *db, struct avtab_node *node)
                 shrink_size += sizeof(u8) + sizeof(u8) + sizeof(u32) * ARRAY_SIZE(n->datum.u.xperms->perms.p);
             }
             n->next = NULL;
-#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 1, 0)
+#ifdef KSU_AVTAB_FLEX_ARRAY
             flex_array_put_ptr(removed.htable, 0, n, GFP_KERNEL | __GFP_ZERO);
 #else
             removed.htable[0] = n;

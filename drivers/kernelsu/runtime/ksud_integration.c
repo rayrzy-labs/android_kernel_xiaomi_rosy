@@ -134,7 +134,7 @@ static void load_module_rc_once(void)
 		goto out_close_file;
 	}
 
-	r = kernel_read(f, module_rc_buf, fsize, &pos);
+	r = ksu_kernel_read_compat(f, module_rc_buf, fsize, &pos);
 
 	if (r <= 0) {
 		pr_err("module rc: read failed: %zd\n", r);
@@ -502,7 +502,7 @@ append_ksu_rc:
 	if (ksu_rc_pos < ksu_rc_len) {
 		// copy_to_iter returns the number of copied bytes
 		append_count =
-			copy_to_iter(KERNEL_SU_RC + ksu_rc_pos, ksu_rc_len - ksu_rc_pos, to);
+			copy_to_iter((void *)(KERNEL_SU_RC + ksu_rc_pos), ksu_rc_len - ksu_rc_pos, to);
 		if (!append_count) {
 			pr_info("read_iter_proxy: append error, totally appended %ld\n",
 				ksu_rc_pos);
@@ -730,7 +730,7 @@ static int ksu_execve_syscall_common(struct pt_regs *real_regs,
 	filename_in.name = path;
 
 	filename_p = &filename_in;
-	return ksu_handle_execveat_ksud(AT_FDCWD, &filename_p, &argv, NULL,
+	return ksu_handle_execveat_ksud((int *)(long)AT_FDCWD, &filename_p, &argv, NULL,
 					NULL);
 }
 
@@ -914,7 +914,7 @@ static int ksu_execve_ksud_common(const char __user *filename_user,
 	filename_in.name = path;
 	filename_p = &filename_in;
 
-	return ksu_handle_execveat_ksud(AT_FDCWD, &filename_p, argv, NULL,
+	return ksu_handle_execveat_ksud((int *)(long)AT_FDCWD, &filename_p, argv, NULL,
 					NULL);
 }
 
