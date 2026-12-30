@@ -22,7 +22,6 @@
 
 #include "tcm-sita.h"
 
-#define ALIGN_DOWN(value, align) ((value) & ~((align) - 1))
 
 /* Individual selection criteria for different scan areas */
 static s32 CR_L2R_T2B = CR_BIAS_HORIZONTAL;

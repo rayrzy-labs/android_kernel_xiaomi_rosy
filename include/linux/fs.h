@@ -1936,6 +1936,12 @@ static inline struct inode *file_inode(const struct file *f)
 	return f->f_inode;
 }
 
+/* struct inode is incomplete in dcache.h, so this lives here */
+static inline bool d_is_reg(const struct dentry *dentry)
+{
+	return dentry->d_inode && S_ISREG(dentry->d_inode->i_mode);
+}
+
 /* /sys/fs */
 extern struct kobject *fs_kobj;
 

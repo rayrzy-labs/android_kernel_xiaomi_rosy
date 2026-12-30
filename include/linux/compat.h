@@ -701,9 +701,13 @@ asmlinkage long compat_sys_sched_rr_get_interval(compat_pid_t pid,
 
 asmlinkage long compat_sys_fanotify_mark(int, unsigned int, __u32, __u32,
 					    int, const char __user *);
+/* every compat task here enters through the compat syscall table */
+#define in_compat_syscall() is_compat_task()
+
 #else
 
 #define is_compat_task() (0)
+static inline bool in_compat_syscall(void) { return false; }
 
 #endif /* CONFIG_COMPAT */
 #endif /* _LINUX_COMPAT_H */

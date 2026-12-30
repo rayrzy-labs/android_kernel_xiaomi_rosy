@@ -258,6 +258,22 @@ ssize_t strscpy(char *dest, const char *src, size_t count)
 	return -E2BIG;
 }
 EXPORT_SYMBOL(strscpy);
+
+/**
+ * strscpy_pad - strscpy() that also zeroes the rest of the destination
+ * @dest: Where to copy the string to
+ * @src: Where to copy the string from
+ * @count: Size of destination buffer
+ */
+ssize_t strscpy_pad(char *dest, const char *src, size_t count)
+{
+	ssize_t written = strscpy(dest, src, count);
+
+	if (written >= 0 && (size_t)written + 1 < count)
+		memset(dest + written + 1, 0, count - written - 1);
+	return written;
+}
+EXPORT_SYMBOL(strscpy_pad);
 #endif
 
 #ifndef __HAVE_ARCH_STRCAT
